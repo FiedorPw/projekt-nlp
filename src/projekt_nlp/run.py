@@ -1,7 +1,7 @@
 """Run one strategy on one parcel and save the result.
 
     uv run mas S 146502_8.1111.16          # strategy S
-    uv run mas P 146502_8.1111.16 --rep 2  # third repetition of P
+    uv run mas B 146502_8.1111.16 --rep 2  # third repetition of B
 
 Writes runs/<run_id>.json (Report) and runs/<run_id>.md (parcel card), and appends the RunTrace
 to runs/traces.jsonl: the offline source of truth for metrics and cost (LangSmith keeps 14 days).
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from langgraph.graph.state import CompiledStateGraph
 
-from projekt_nlp.agents import b, p, s, sl
+from projekt_nlp.agents import b, s
 from projekt_nlp.agents.shared import render_markdown
 from projekt_nlp.config import Config, load_config
 from projekt_nlp.contract import Report, Strategy
@@ -23,8 +23,6 @@ from projekt_nlp.tracing import check_env, flush, run_config
 GRAPHS: dict[Strategy, Callable[[Config], CompiledStateGraph]] = {
     Strategy.B: b.build_graph,
     Strategy.S: s.build_graph,
-    Strategy.P: p.build_graph,
-    Strategy.SL: sl.build_graph,
 }
 
 
@@ -55,7 +53,7 @@ def save(report: Report, runs_dir: Path) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("strategy", type=Strategy, choices=list(Strategy))
+    ap.add_argument("strategy", type=Strategy, choices=list(GRAPHS))
     ap.add_argument("parcel_id")
     ap.add_argument("--rep", type=int, default=0)
     args = ap.parse_args()

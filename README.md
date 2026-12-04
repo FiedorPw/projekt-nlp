@@ -11,6 +11,7 @@ System wieloagentowy, który dla działki w Warszawie wyciąga z uchwały MPZP o
 ## Spis treści
 
 - [Szybki start](#szybki-start)
+- [Status i plan prac](#status-i-plan-prac)
 - [Architektura](#architektura)
 - [Strategie orkiestracji](#strategie-orkiestracji)
 - [Krytyk](#krytyk)
@@ -18,7 +19,6 @@ System wieloagentowy, który dla działki w Warszawie wyciąga z uchwały MPZP o
 - [Kalkulator chłonności](#kalkulator-chłonności)
 - [Tracing i ewaluacja](#tracing-i-ewaluacja)
 - [Struktura repo](#struktura-repo)
-- [Plan prac i wycena czasowa](#plan-prac-i-wycena-czasowa)
 
 ---
 
@@ -28,7 +28,7 @@ System wieloagentowy, który dla działki w Warszawie wyciąga z uchwały MPZP o
 uv sync
 cp .env.example .env                    # albo utwórz .env ręcznie (patrz niżej)
 cp <GeoScan>/mpzp-snapshot-warszawa/mpzp_warszawa.sqlite data/
-uv run mas S 146502_8.1111.16           # strategia (B, S, P, SL) na działce -> runs/<run_id>.{json,md}
+uv run mas S 146502_8.1111.16           # strategia (B albo S) na działce -> runs/<run_id>.{json,md}
 uv run example                          # przewodnik po LangGraph na przykładowym §
 uv run pytest
 ```
@@ -47,6 +47,57 @@ LANGSMITH_AGENT_ENVIRONMENT=local
 ```
 
 Modele, limity, progi i założenia scenariuszy są w [`config.yaml`](config.yaml). To jedno źródło prawdy dla wszystkich strategii.
+
+---
+
+## Status i plan prac
+
+Terminy: wstępne wyniki **15.12**, oddanie **12.01**. **M** = Mikołaj, **N** = Natalia. `[x]` oznacza zrobione i sprawdzone. Kod, który przeszedł tylko test dymny (jeden przebieg na jednej działce), to wciąż `[ ]`.
+
+### Do 15.12
+
+- [x] **1.** Repo, uv, `config.yaml`, `.env`, `uv run fetch-data` — M · 1 h
+- [x] **2.** Kontrakt Pydantic + `RunState` + testy — M · 2 h
+- [x] **3.** Klucz API Anthropic — M · 0,5 h
+- [x] **4.** LangSmith: agent `mas-nlp` (EU), tagi, metadane — M · 0,5 h
+- [ ] **5.** `RunTrace` do JSONL — M · 1 h · _zapis działa; brak `cost_usd`_
+- [ ] **6.** Dobór 5–10 terenów (połowa losowo, połowa trudnych) — N · 1 h
+- [ ] **7.** PDF-y planów — M · 0,5 h · _sprawdzić, czy strony z tekstu zgadzają się z PDF-em; jeśli tak, odpada_
+- [ ] **8.** Parser § ze stroną — M · 4 h · _jest; przejrzeć na kilku uchwałach, 8/325 planów się nie dzieli_
+- [ ] **9.** BM25 — M · 1 h · _jest; sprawdzić, czy łapie wszystkie paragrafy z parametrami_
+- [ ] **10.** Agent Źródeł — M · 2 h · _SQL działa; część LLM (unieważnienia) nieuruchomiona_
+- [ ] **11.** Agent Ekstrakcji + prompt — M · 4 h · _test dymny; iteracja promptu na wybranych terenach_
+- [ ] **12.** `verify_quote()` + testy — N · 2 h · _jest z testami; sprawdzić próg na prawdziwych cytatach_
+- [ ] **13.** Krytyk — M · 3 h · _test dymny; czy łapie realne błędy (H2)_
+- [ ] **14.** Agent Raportu — N · 2 h · _deterministyczny; zdecydować, czy potrzebny LLM_
+- [ ] **15.** Kalkulator + testy — M · 2 h · _własne wzory; uzgodnić z `compute_site_yield` z GeoScan_
+- [ ] **16.** Graf B — M · 2 h · _test dymny; prompt do dostosowania z GeoScan_
+- [ ] **17.** Graf S — M · 2 h · _test dymny_
+- [ ] **18.** Graf P — M · 2 h
+- [ ] **19.** Wytyczne anotacji — N · 1 h
+- [ ] **20.** Preanotacja modelem + arkusz — M · 2 h
+- [ ] **21.** Weryfikacja 5 terenów, oboje niezależnie — M + N · 3 h
+- [ ] **22.** Zgodność anotatorów — N · 0,5 h
+- [ ] **23.** Skrypt metryk + CSV — N · 4 h
+- [ ] **24.** Wiersz „dane miasta bez LLM” — N · 1 h
+- [ ] **25.** Przebiegi B, S, P + debugowanie — M · 3 h
+- [ ] **26.** Tabela wyników + przypadek wyłapany przez Krytyka — M + N · 2 h
+- [ ] **27.** Dokumentacja wstępnych wyników — M + N · 4 h
+
+### Do 12.01
+
+- [ ] **28.** Graf SL (opcjonalnie V, S0, A) — M · 6 h
+- [ ] **29.** Rozszerzenie do 15–20 terenów + kontrola pominięć na 3–5 — M + N · 8 h
+- [ ] **30.** Poprawki promptów, pełne przebiegi × 3 — M · 6 h
+- [ ] **31.** Bootstrap, wykresy jakość vs koszt, LLM-as-a-judge — N · 7 h
+- [ ] **32.** Analiza błędów MAST, porównanie z literaturą — M + N · 8 h
+- [ ] **33.** Wnioski H1–H3, README, dokumentacja, prezentacja, ZIP — M + N · 17 h
+
+### Uwagi
+
+- **Ścieżka krytyczna:** parser (#8) → Ekstraktor (#11) → przebiegi (#25). Plan B na 15.12: oddać B i S, a P dokończyć później.
+- **Model do preanotacji (#20) musi być inny i mocniejszy niż model eksperymentu**, inaczej system jest oceniany własnymi odpowiedziami.
+- **W dokumentacji (1.5)** zmienić „opisanych ręcznie” na „zweryfikowanych ręcznie”.
 
 ---
 
@@ -278,91 +329,12 @@ flowchart TB
 │   ├── tracing.py               # LangSmith: run_config (tagi, metadane, run_id), flush
 │   ├── run.py                   # `uv run mas <strategia> <działka>`
 │   ├── agents/
-│   │   ├── shared/              # Źródeł, Ekstrakcji, Krytyk, Raportu (wspólne dla S, P, SL)
+│   │   ├── shared/              # Źródeł, Ekstrakcji, Krytyk, Raportu (używane przez S)
 │   │   ├── b/                   # strategia B: jeden agent z narzędziami
-│   │   ├── s/ p/ sl/            # grafy strategii na wspólnych agentach
+│   │   ├── s/                   # strategia S: graf sekwencyjny na agentach z shared/
 │   │   └── example/             # przewodnik po mechanizmach LangGraph
 │   └── tools/                   # deterministyczne: snapshot, parser §, BM25, verify_quote, kalkulator
 ├── data/                        # snapshot SQLite, data/gold (poza gitem)
 ├── runs/                        # raporty i traces.jsonl (poza gitem)
 └── tests/
 ```
-
----
-
-## Plan prac i wycena czasowa
-
-Stan na 04.12.2026. Terminy: wstępne wyniki 15.12, oddanie 12.01.
-
-**M** = Mikołaj, **N** = Natalia. Godziny to szacunek przy pisaniu z pomocą AI.
-
-Założenia:
-- kod jeszcze nie ruszył,
-- anotacja idzie przez preanotację mocnym modelem i ręczne zatwierdzanie (nie pełne ręczne czytanie),
-- dane wejściowe to snapshot `mpzp_warszawa.sqlite`.
-
-Format: `#. Task — kto · godziny · zależy od`
-
-### Do 15.12: wstępne wyniki
-
-- [x] **1.** Repo, uv, `config.yaml` — M · 1 h · –
-- [x] **2.** Kontrakt Pydantic (`PlanContext`, `Constraint`, `Feedback`, `Report`, `RunTrace`) — M · 2 h · 1
-- [x] **3.** Klucz API Anthropic (Claude): konto w Console, limit wydatków, `.env`, test wywołania — M · 0,5 h · 1
-- [x] **4.** LangSmith: tracing grafów LangGraph, projekt na strategię, tagi/metadane przebiegu — M · 0,5 h · 1
-- [x] **5.** `RunTrace` do JSONL — M · 1 h · 2
-- [ ] **6.** Dobór 5–10 terenów — N · 1 h · –
-- [ ] **7.** Pobranie PDF-ów wybranych planów — M · 0,5 h · 6 _(niepotrzebne: numery stron są w tekście snapshotu, parser je odczytuje)_
-- [x] **8.** Parser uchwały: paragrafy z § i stroną — M · 4 h · 7
-- [x] **9.** Indeks BM25 — M · 1 h · 8
-- [x] **10.** Agent Źródeł — M · 2 h · 2
-- [x] **11.** Agent Ekstrakcji + prompt — M · 4 h · 2, 9
-- [x] **12.** `verify_quote()` + testy — N · 2 h · 2
-- [x] **13.** Krytyk-LLM — M · 3 h · 2, 12
-- [x] **14.** Agent Raportu — N · 2 h · 2
-- [x] **15.** Kalkulator: opakowanie `compute_site_yield` + testy — M · 2 h · 2 _(własna implementacja wzorów z dok. 3.5; uzgodnić z GeoScan)_
-- [x] **16.** Graf B — M · 2 h · 11, 15
-- [x] **17.** Graf S — M · 2 h · 10–15
-- [x] **18.** Graf P — M · 2 h · 17
-- [ ] **19.** Wytyczne anotacji — N · 1 h · 2
-- [ ] **20.** Preanotacja modelem + arkusz — M · 2 h · 6, 8
-- [ ] **21.** Weryfikacja 5 terenów, oboje niezależnie — M + N · 1,5 + 1,5 h · 19, 20
-- [ ] **22.** Zgodność anotatorów — N · 0,5 h · 21
-- [ ] **23.** Skrypt metryk + CSV — N · 4 h · 2
-- [ ] **24.** Wiersz „dane miasta bez LLM” — N · 1 h · 23
-- [ ] **25.** Przebieg B, S, P + debugowanie — M · 3 h · 16–18
-- [ ] **26.** Tabela wyników, przypadek wyłapany przez Krytyka — M + N · 1 + 1 h · 23, 25
-- [ ] **27.** Dokumentacja wstępnych wyników — M + N · 1 + 3 h · 26
-
-**Razem:** M 36 h, N 17 h
-
-### Do 12.01: oddanie
-
-- [x] **28.** Graf SL (opcjonalny) — M · 3 h
-- [ ] **29.** Opcjonalnie V, S0, A — M · 3 h
-- [ ] **30.** Rozszerzenie do 15–20 terenów (preanotacja + zatwierdzanie) — M + N · 2,5 + 2,5 h
-- [ ] **31.** 3–5 terenów przeczytanych w całości jako kontrola pominięć — N · 3 h
-- [ ] **32.** Poprawki promptów na zbiorze dev — M · 3 h
-- [ ] **33.** Pełne przebiegi × 3 powtórzenia — M · 3 h
-- [ ] **34.** Bootstrap, wykresy jakość vs koszt — N · 4 h
-- [ ] **35.** LLM-as-a-judge, kalibracja na 10 raportach — N · 3 h
-- [ ] **36.** Analiza błędów MAST — M + N · 2 + 3 h
-- [ ] **37.** Tabela porównania z literaturą — N · 3 h
-- [ ] **38.** Wnioski, weryfikacja H1–H3 — M + N · 1 + 2 h
-- [ ] **39.** README, `make run`, `make eval` — M · 2 h
-- [ ] **40.** Dokumentacja końcowa — M + N · 2 + 4 h
-- [ ] **41.** Prezentacja + ZIP — M + N · 2 + 2 h
-
-**Razem:** M 23,5 h, N 26,5 h
-
-**Łącznie:** Mikołaj ok. 59,5 h, Natalia ok. 44 h.
-
-### Uwagi
-
-- **Wyrównanie do 15.12:** Krytyk-LLM (#13, 3 h) i indeks BM25 (#9, 1 h) można przenieść do Natalii. Wtedy wychodzi M 32, N 21.
-- **Ścieżka krytyczna:** #2 kontrakt → #8 parser → #11 Ekstraktor → #17 graf S. To 12 h pracy, zanim cokolwiek da się uruchomić od początku do końca. Przy 3 h dziennie pierwszy pełny przebieg wypada ok. 8–9.12.
-- **Największe ryzyko to parser (#8).** Uchwały mają różną strukturę, a numery stron wymagają PDF-ów, których nie ma w snapshocie. Plan awaryjny: na 15.12 cytaty z samym numerem §, bez strony.
-- **Plan B na 15.12:** oddać B i S, a P (#18) dokończyć po terminie.
-- **Od razu równolegle mogą iść:** #6, #19, #23 (Natalia), bo zależą tylko od kontraktu i snapshotu.
-- **Model do preanotacji (#20) musi być inny i mocniejszy niż model w eksperymencie**, inaczej system jest oceniany własnymi odpowiedziami.
-- **Zdanie w dokumentacji (1.5)** „opisanych ręcznie przez członków zespołu” trzeba zmienić na „zweryfikowanych ręcznie”, skoro anotacja jest wspomagana modelem.
-- **LangSmith (#4) nie zastępuje `RunTrace` (#5).** LangSmith służy do podglądu i debugowania, a JSONL jest źródłem prawdy dla metryk i kosztów, bo musi być w ZIP-ie i działać offline.
