@@ -43,24 +43,29 @@ def _key(c: Constraint) -> Key:
     return (c.parameter, c.applies_to)
 
 
-def _same_value(cs: list[Constraint]) -> bool:
-    return len({(c.value, (c.value_text or "").strip().lower()) for c in cs}) == 1
-
-
 def _merge(cs: list[Constraint]) -> Constraint:
-    """One constraint per key. Detailed provisions first: they are written for this very zone."""
+    """One constraint per key. Detailed provisions first: they are written for this very zone.
+
+    Only numeric parameters can conflict. Several text answers (purpose, roof, parking rules) are
+    complementary provisions, so the first one is kept and the rest go into its note.
+    """
     cs = sorted(cs, key=lambda c: c.scope is not Scope.SZCZEGOLOWE)
     numeric = [c for c in cs if c.value is not None]
-    if numeric and len(numeric) < len(cs):
+    if numeric:
         # A text-only answer next to a number is usually the cross-reference that led to it
         # ("obowiązują przepisy § 12 ust. 5"), not a competing value.
         cs = numeric
-    if any(c.status is Status.CONFLICTING for c in cs) or not _same_value(cs):
-        values = "; ".join(f"{c.value if c.value is not None else c.value_text} ({c.section})" for c in cs)
-        return cs[0].model_copy(
-            update={"status": Status.CONFLICTING, "note": f"rozbieżne wartości: {values}"}
-        )
-    return cs[0]
+        if len({(c.value, c.unit) for c in cs}) > 1 or any(c.status is Status.CONFLICTING for c in cs):
+            values = "; ".join(f"{c.value:g} {c.unit.value if c.unit else ''} ({c.section})" for c in cs)
+            return cs[0].model_copy(
+                update={"status": Status.CONFLICTING, "note": f"rozbieżne wartości: {values}"}
+            )
+        return cs[0]
+    if len(cs) == 1:
+        return cs[0]
+    extra = "; ".join(f"{c.value_text} ({c.section})" for c in cs[1:])
+    note = "; ".join(x for x in (cs[0].note, f"także: {extra}") if x)
+    return cs[0].model_copy(update={"note": note})
 
 
 def make_krytyk(deps: Deps):

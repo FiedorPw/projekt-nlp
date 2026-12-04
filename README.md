@@ -26,10 +26,14 @@ System wieloagentowy, który dla działki w Warszawie wyciąga z uchwały MPZP o
 
 ```bash
 uv sync
-cp .env.example .env        # albo utwórz .env ręcznie (patrz niżej)
-uv run example              # przykładowy agent: test end-to-end + przewodnik po LangGraph
+cp .env.example .env                    # albo utwórz .env ręcznie (patrz niżej)
+cp <GeoScan>/mpzp-snapshot-warszawa/mpzp_warszawa.sqlite data/
+uv run mas S 146502_8.1111.16           # strategia (B, S, P, SL) na działce -> runs/<run_id>.{json,md}
+uv run example                          # przewodnik po LangGraph na przykładowym §
 uv run pytest
 ```
+
+Każdy przebieg zapisuje kartę działki (`runs/<run_id>.md`), pełny `Report` (`.json`) i dopisuje `RunTrace` do `runs/traces.jsonl`. `run_id` jest tym samym identyfikatorem co trace w LangSmith.
 
 `.env` w katalogu głównym repo (nie trafia do gita) wczytuje się sam przy imporcie pakietu:
 
@@ -264,19 +268,23 @@ flowchart TB
 
 ```text
 .
-├── config.yaml              # modele, limity, progi, scenariusze PUM
+├── config.yaml                  # modele, limity, progi, scenariusze PUM
+├── prompts/v1/                  # prompty agentów, wersja = prompt_version w config.yaml
 ├── src/projekt_nlp/
-│   ├── contract.py          # kontrakt Pydantic (Constraint, Report, RunTrace, ...)
-│   ├── state.py             # RunState grafu LangGraph
-│   ├── config.py            # typowany odczyt config.yaml
-│   ├── llm.py               # tworzenie modelu z config.yaml
-│   ├── tracing.py           # LangSmith: run_config (tagi, metadane), flush
-│   ├── agents/              # szkielety agentów + example.py (przewodnik po LangGraph)
-│   ├── graphs/              # (planowane) B, S, P, SL
-│   └── tools/               # (planowane) parser §, BM25, verify_quote, kalkulator
-├── prompts/                 # (planowane) prompty wersjonowane prompt_version
-├── data/                    # snapshot SQLite, PDF-y, data/gold (poza gitem)
-├── runs/                    # RunTrace JSONL (poza gitem)
+│   ├── contract.py              # kontrakt Pydantic (Constraint, Report, RunTrace, ...)
+│   ├── state.py                 # RunState grafu LangGraph
+│   ├── config.py                # typowany odczyt config.yaml
+│   ├── llm.py                   # model, prompty, wywołania strukturalne z ponowieniem
+│   ├── tracing.py               # LangSmith: run_config (tagi, metadane, run_id), flush
+│   ├── run.py                   # `uv run mas <strategia> <działka>`
+│   ├── agents/
+│   │   ├── shared/              # Źródeł, Ekstrakcji, Krytyk, Raportu (wspólne dla S, P, SL)
+│   │   ├── b/                   # strategia B: jeden agent z narzędziami
+│   │   ├── s/ p/ sl/            # grafy strategii na wspólnych agentach
+│   │   └── example/             # przewodnik po mechanizmach LangGraph
+│   └── tools/                   # deterministyczne: snapshot, parser §, BM25, verify_quote, kalkulator
+├── data/                        # snapshot SQLite, data/gold (poza gitem)
+├── runs/                        # raporty i traces.jsonl (poza gitem)
 └── tests/
 ```
 
@@ -301,20 +309,20 @@ Format: `#. Task — kto · godziny · zależy od`
 - [x] **2.** Kontrakt Pydantic (`PlanContext`, `Constraint`, `Feedback`, `Report`, `RunTrace`) — M · 2 h · 1
 - [x] **3.** Klucz API Anthropic (Claude): konto w Console, limit wydatków, `.env`, test wywołania — M · 0,5 h · 1
 - [x] **4.** LangSmith: tracing grafów LangGraph, projekt na strategię, tagi/metadane przebiegu — M · 0,5 h · 1
-- [ ] **5.** `RunTrace` do JSONL — M · 1 h · 2
+- [x] **5.** `RunTrace` do JSONL — M · 1 h · 2
 - [ ] **6.** Dobór 5–10 terenów — N · 1 h · –
-- [ ] **7.** Pobranie PDF-ów wybranych planów — M · 0,5 h · 6
-- [ ] **8.** Parser uchwały: paragrafy z § i stroną — M · 4 h · 7
-- [ ] **9.** Indeks BM25 — M · 1 h · 8
-- [ ] **10.** Agent Źródeł — M · 2 h · 2
-- [ ] **11.** Agent Ekstrakcji + prompt — M · 4 h · 2, 9
-- [ ] **12.** `verify_quote()` + testy — N · 2 h · 2
-- [ ] **13.** Krytyk-LLM — M · 3 h · 2, 12
-- [ ] **14.** Agent Raportu — N · 2 h · 2
-- [ ] **15.** Kalkulator: opakowanie `compute_site_yield` + testy — M · 2 h · 2
-- [ ] **16.** Graf B — M · 2 h · 11, 15
-- [ ] **17.** Graf S — M · 2 h · 10–15
-- [ ] **18.** Graf P — M · 2 h · 17
+- [ ] **7.** Pobranie PDF-ów wybranych planów — M · 0,5 h · 6 _(niepotrzebne: numery stron są w tekście snapshotu, parser je odczytuje)_
+- [x] **8.** Parser uchwały: paragrafy z § i stroną — M · 4 h · 7
+- [x] **9.** Indeks BM25 — M · 1 h · 8
+- [x] **10.** Agent Źródeł — M · 2 h · 2
+- [x] **11.** Agent Ekstrakcji + prompt — M · 4 h · 2, 9
+- [x] **12.** `verify_quote()` + testy — N · 2 h · 2
+- [x] **13.** Krytyk-LLM — M · 3 h · 2, 12
+- [x] **14.** Agent Raportu — N · 2 h · 2
+- [x] **15.** Kalkulator: opakowanie `compute_site_yield` + testy — M · 2 h · 2 _(własna implementacja wzorów z dok. 3.5; uzgodnić z GeoScan)_
+- [x] **16.** Graf B — M · 2 h · 11, 15
+- [x] **17.** Graf S — M · 2 h · 10–15
+- [x] **18.** Graf P — M · 2 h · 17
 - [ ] **19.** Wytyczne anotacji — N · 1 h · 2
 - [ ] **20.** Preanotacja modelem + arkusz — M · 2 h · 6, 8
 - [ ] **21.** Weryfikacja 5 terenów, oboje niezależnie — M + N · 1,5 + 1,5 h · 19, 20
@@ -329,7 +337,7 @@ Format: `#. Task — kto · godziny · zależy od`
 
 ### Do 12.01: oddanie
 
-- [ ] **28.** Graf SL (opcjonalny) — M · 3 h
+- [x] **28.** Graf SL (opcjonalny) — M · 3 h
 - [ ] **29.** Opcjonalnie V, S0, A — M · 3 h
 - [ ] **30.** Rozszerzenie do 15–20 terenów (preanotacja + zatwierdzanie) — M + N · 2,5 + 2,5 h
 - [ ] **31.** 3–5 terenów przeczytanych w całości jako kontrola pominięć — N · 3 h

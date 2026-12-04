@@ -3,7 +3,8 @@
 A constraint passes when (1) its quote occurs in the resolution text and (2) the quote contains
 the numeric value. Matching ignores whitespace and line-break hyphenation (PDF text layer). An
 exact match is tried first; otherwise a fuzzy match (difflib ratio >= `min_ratio`) is searched
-for, inside the cited § when it can be found, else in the whole text.
+for, inside the cited § when it can be found, else in the whole text. A fuzzy match must still
+contain exactly the numbers of the quote.
 """
 
 import re
@@ -38,21 +39,36 @@ def number_forms(value: float) -> set[str]:
     return {s, s.replace(".", ",")}
 
 
-def _best_ratio(quote: str, haystack: str) -> float:
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _numbers(text: str) -> list[str]:
+    return [n.replace(",", ".") for n in _NUMBER.findall(text)]
+
+
+def _is_subsequence(needle: list[str], hay: list[str]) -> bool:
+    it = iter(hay)
+    return all(x in it for x in needle)
+
+
+def _best_match(quote: str, haystack: str) -> tuple[float, str]:
+    """Best fuzzy window for the quote. Returns (ratio, window)."""
     n = len(quote)
     if n == 0 or not haystack:
-        return 0.0
+        return 0.0, ""
     step = max(1, n // 8)
-    best = 0.0
+    best, best_window = 0.0, ""
     for start in range(0, max(1, len(haystack) - n + 1), step):
         window = haystack[start : start + n + n // 10]
         m = SequenceMatcher(None, quote, window, autojunk=False)
         if m.quick_ratio() <= best:
             continue
-        best = max(best, m.ratio())
-        if best == 1.0:
-            break
-    return best
+        ratio = m.ratio()
+        if ratio > best:
+            best, best_window = ratio, window
+            if best == 1.0:
+                break
+    return best, best_window
 
 
 def verify_quote(c: Constraint, units: list[Unit], min_ratio: float) -> QuoteCheck:
@@ -74,9 +90,12 @@ def verify_text(
         m = _SECTION.search(section or "")
         cited = [u for u in units if m and u.paragraph == m.group(1)]
         scope = normalize("\n".join(u.text for u in cited)) if cited else full
-        ratio = _best_ratio(q, scope)
+        ratio, window = _best_match(q, scope)
         if ratio < min_ratio:
             return QuoteCheck(False, f"cytat nie występuje w uchwale (podobieństwo {ratio:.2f})", ratio)
+        # Fuzzy matching tolerates OCR-like noise, never a different number ("25 m" vs "15 m").
+        if not _is_subsequence(_numbers(q), _numbers(window)):
+            return QuoteCheck(False, "liczby w cytacie różnią się od tekstu uchwały", ratio)
 
     if value is not None and not any(
         re.search(rf"(?<![\d,.]){re.escape(f)}(?!\d)", q) for f in number_forms(value)

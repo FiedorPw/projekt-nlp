@@ -6,6 +6,7 @@ __pycache__/
 # Snapshot, PDFs and run outputs are large and reproducible; only code and configs are versioned.
 data/*
 !data/.gitkeep
+!data/README.md
 runs/
 *.sqlite
 .DS_Store

@@ -25,8 +25,11 @@ from projekt_nlp.contract import (
     Constraint,
     Feedback,
     IssueType,
+    Parameter,
     PlanContext,
+    Scope,
     Status,
+    Unit,
 )
 from projekt_nlp.llm import Usage, load_prompt
 from projekt_nlp.state import RunState
@@ -36,8 +39,24 @@ from projekt_nlp.tools.verify import verify_quote, verify_text
 AGENT_STEP_LIMIT = 60  # model + tool turns inside the agent loop
 
 
+class Item(BaseModel):
+    """Constraint fields without the contract's rules. The agent's final answer uses this loose
+    shape (Claude 5.x cannot be forced to retry a tool call), and the contract is applied after."""
+
+    parameter: Parameter
+    applies_to: str
+    value: float | None = None
+    value_text: str | None = None
+    unit: Unit | None = None
+    scope: Scope | None = None
+    quote: str | None = None
+    section: str | None = None
+    status: Status = Status.UNVERIFIED
+    note: str | None = None
+
+
 class BaselineOutput(BaseModel):
-    constraints: list[Constraint]
+    constraints: list[Item]
 
 
 def make_baseline(deps: Deps):
@@ -114,10 +133,19 @@ def make_baseline(deps: Deps):
         # Guardrails the agent cannot opt out of: valid contract, known zone, checked quote.
         reviewed: list[Constraint] = []
         feedback: list[Feedback] = []
-        for c in result["structured_response"].constraints:
+        for item in result["structured_response"].constraints:
             try:
-                c = Constraint.model_validate(c.model_dump() | {"extracted_by": AgentName.BASELINE})
-            except ValidationError:
+                c = Constraint.model_validate(item.model_dump() | {"extracted_by": AgentName.BASELINE})
+            except ValidationError as e:
+                feedback.append(
+                    Feedback(
+                        parameter=item.parameter,
+                        applies_to=item.applies_to,
+                        issue_type=IssueType.BRAK_CYTATU,
+                        evidence=f"odrzucone przez kontrakt: {e.errors()[0]['msg']}",
+                        target_agent=AgentName.BASELINE,
+                    )
+                )
                 continue
             if c.applies_to not in zones:
                 continue
