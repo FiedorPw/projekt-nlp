@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+# Snapshot, PDFs and run outputs are large and reproducible; only code and configs are versioned.
+data/*
+!data/.gitkeep
+runs/
+*.sqlite

@@ -1,0 +1,32 @@
+[project]
+name = "projekt-nlp"
+version = "0.1.0"
+description = "Multi-agent extraction of planning constraints from Polish local zoning plans (MPZP)"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "langchain>=1.5.2",
+    "langchain-anthropic>=1.8.0",
+    "langgraph>=1.2.25",
+    "pydantic>=2.14",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+projekt-nlp = "projekt_nlp:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110

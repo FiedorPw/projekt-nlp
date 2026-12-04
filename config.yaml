@@ -1,0 +1,47 @@
+# Single source of truth for models, limits, thresholds and scenario assumptions.
+# Every strategy reads the same file, so results differ only by the orchestration graph.
+
+prompt_version: v1
+
+models:
+  # Model used by all agents in the experiment (same for every strategy).
+  experiment:
+    name: "anthropic:claude-sonnet-5-5"
+    temperature: null  # Claude 5.x rejects non-default temperature
+    max_tokens: 4096
+  # Model used only to pre-annotate the reference set. It must differ from (and be stronger
+  # than) the experiment model, otherwise the system is graded against its own answers.
+  annotation:
+    name: "anthropic:claude-fable-5-2"
+    temperature: null  # Claude 5.x rejects non-default temperature
+    max_tokens: 8192
+
+limits:
+  max_critic_iterations: 2   # SL strategy: how many times the Critic may send work back
+  retrieval_top_k: 8         # paragraphs returned by the BM25 search per query
+  max_llm_calls_per_run: 40  # hard stop against runaway loops
+
+thresholds:
+  quote_match_min_ratio: 0.95  # verify_quote: minimal similarity after whitespace normalisation
+  zone_share_min: 0.01         # zones covering less of the parcel than this are ignored
+
+runs:
+  repetitions: 3
+
+# PUM scenarios differ only in these two assumptions. "bazowy" equals the GeoScan calculator defaults.
+scenarios:
+  ostrozny:
+    storey_height_m: 3.2
+    pum_ratio: 0.70
+  bazowy:
+    storey_height_m: 3.0
+    pum_ratio: 0.75
+  optymistyczny:
+    storey_height_m: 2.8
+    pum_ratio: 0.80
+
+paths:
+  snapshot_db: data/mpzp_warszawa.sqlite
+  gold_dir: data/gold
+  prompts_dir: prompts
+  runs_dir: runs
