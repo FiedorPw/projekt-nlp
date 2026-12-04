@@ -40,6 +40,11 @@ scenarios:
     storey_height_m: 2.8
     pum_ratio: 0.80
 
+data:
+  # Frozen snapshot of the GeoScan data, exported 2026-11-20. Fetched by `uv run fetch-data`
+  # from the ZIP that DATA_ZIP in .env points at, and checked against this hash.
+  sqlite_sha256: 60d2bc7c4ce435025c1c0a9e40eb1786a163481471f80563a46fdc4705e39aac
+
 paths:
   snapshot_db: data/mpzp_warszawa.sqlite
   gold_dir: data/gold

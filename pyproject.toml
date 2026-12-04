@@ -5,6 +5,7 @@ description = "Multi-agent extraction of planning constraints from Polish local 
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "gdown>=6.5.2",
     "langchain>=1.5.2",
     "langchain-anthropic>=1.8.0",
     "langgraph>=1.2.25",
@@ -18,6 +19,7 @@ dependencies = [
 projekt-nlp = "projekt_nlp:main"
 example = "projekt_nlp.agents.example.graph:main"
 mas = "projekt_nlp.run:main"
+fetch-data = "projekt_nlp.data_loader:main"
 
 [dependency-groups]
 dev = [

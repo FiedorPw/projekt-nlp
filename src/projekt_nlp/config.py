@@ -71,6 +71,11 @@ class Paths(_Section):
         return self
 
 
+class DataConfig(_Section):
+    # SHA-256 of data/mpzp_warszawa.sqlite. Pinned in git so that everyone runs on byte-identical data.
+    sqlite_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Config(_Section):
     prompt_version: str
     models: Models
@@ -79,6 +84,7 @@ class Config(_Section):
     runs: Runs
     scenarios: dict[ScenarioName, ScenarioAssumptions]
     paths: Paths
+    data: DataConfig
 
     @model_validator(mode="after")
     def _all_scenarios_present(self) -> Config:
