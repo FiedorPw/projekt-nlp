@@ -28,6 +28,8 @@ class RunState(BaseModel):
     reviewed: list[Constraint] = Field(default_factory=list)
     feedback: list[Feedback] = Field(default_factory=list)
     iteration: int = 0
+    # How much of `extracted` the Critic has already reviewed; the next pass looks only at the rest.
+    reviewed_upto: int = 0
 
     # Cost of every step, appended by each node.
     steps: Annotated[list[StepTrace], operator.add] = Field(default_factory=list)

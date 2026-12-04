@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from projekt_nlp.contract import ScenarioName
 
-DEFAULT_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_PATH = ROOT / "config.yaml"
 
 
 class _Section(BaseModel):
@@ -59,6 +60,15 @@ class Paths(_Section):
     gold_dir: Path
     prompts_dir: Path
     runs_dir: Path
+
+    @model_validator(mode="after")
+    def _relative_to_repo(self) -> Paths:
+        # Relative paths in config.yaml are relative to the repo root, not to the working directory.
+        for name in ("snapshot_db", "gold_dir", "prompts_dir", "runs_dir"):
+            path = getattr(self, name)
+            if not path.is_absolute():
+                setattr(self, name, ROOT / path)
+        return self
 
 
 class Config(_Section):

@@ -9,11 +9,15 @@ dependencies = [
     "langchain-anthropic>=1.8.0",
     "langgraph>=1.2.25",
     "pydantic>=2.14",
+    "python-dotenv>=1.2.4",
     "pyyaml>=6.0",
+    "rank-bm25>=0.2.2",
 ]
 
 [project.scripts]
 projekt-nlp = "projekt_nlp:main"
+example = "projekt_nlp.agents.example.graph:main"
+mas = "projekt_nlp.run:main"
 
 [dependency-groups]
 dev = [

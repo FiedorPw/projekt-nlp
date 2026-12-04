@@ -27,11 +27,11 @@ System wieloagentowy, który dla działki w Warszawie wyciąga z uchwały MPZP o
 ```bash
 uv sync
 cp .env.example .env        # albo utwórz .env ręcznie (patrz niżej)
-uv run --env-file .env python -m projekt_nlp.smoke   # graf B na przykładowym § 12, test że wszystko działa
+uv run example              # przykładowy agent: test end-to-end + przewodnik po LangGraph
 uv run pytest
 ```
 
-`.env` (nie trafia do repo):
+`.env` w katalogu głównym repo (nie trafia do gita) wczytuje się sam przy imporcie pakietu:
 
 ```bash
 ANTHROPIC_API_KEY=sk-ant-...
@@ -51,22 +51,16 @@ Modele, limity, progi i założenia scenariuszy są w [`config.yaml`](config.yam
 Czterech agentów LLM, deterministyczny kod i graf LangGraph. Agenci zajmują się tym, co wymaga rozumienia tekstu. Wszystko, co da się policzyć albo sprawdzić jednoznacznie, robi kod.
 
 ```mermaid
-flowchart LR
-    IN([ID działki]) --> SRC
-
-    subgraph DATA[Dane]
-        DB[(snapshot<br/>mpzp_warszawa.sqlite)]
-        IDX[parser § + BM25]
-    end
-
-    SRC[Agent Źródeł] -->|PlanContext| EXT[Agent Ekstrakcji]
-    DB -.-> SRC
-    DB -.-> IDX
-    IDX -.->|top-k paragrafów| EXT
-    EXT -->|"Constraint[] (unverified)"| CRIT[Krytyk]
-    CRIT -->|"Constraint[] ze statusami"| REP[Agent Raportu]
-    REP <-->|narzędzie| CALC[[Kalkulator PUM]]
-    REP --> OUT([Report<br/>JSON + Markdown])
+flowchart TB
+    IN([ID działki]) --> SRC[Agent Źródeł]
+    DB[(snapshot SQLite)] -.-> SRC
+    DB -.-> IDX[parser § + BM25]
+    SRC -->|PlanContext| EXT[Agent Ekstrakcji]
+    IDX -.->|top-k §| EXT
+    EXT -->|Constraint unverified| CRIT[Krytyk]
+    CRIT -->|Constraint + status| REP[Agent Raportu]
+    REP -.->|tool| CALC[[Kalkulator PUM]]
+    REP --> OUT([Report JSON + MD])
 
     classDef llm fill:#e8f0fe,stroke:#4a6fd1,color:#1a2b5c
     classDef code fill:#eef7ee,stroke:#4a9a4a,color:#1d3d1d
@@ -107,15 +101,14 @@ Wszystkie strategie mają ten sam model, kontrakt i `config.yaml`. S, P i SL wsp
 
 ```mermaid
 flowchart TB
-    s((start)) --> B[Agent B<br/>wszystkie narzędzia<br/>własny prompt]
-    B --> e((koniec))
+    IN([działka]) --> B[Agent B<br/>wszystkie narzędzia] --> OUT([Report])
 ```
 
 </td><td>
 
 ```mermaid
 flowchart TB
-    s((start)) --> SRC[Źródeł] --> EXT[Ekstrakcji] --> CRIT[Krytyk] --> REP[Raportu] --> e((koniec))
+    SRC[Źródeł] --> EXT[Ekstrakcji] --> CRIT[Krytyk] --> REP[Raportu]
 ```
 
 </td></tr>
@@ -124,23 +117,17 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    s((start)) --> SRC[Źródeł]
-    SRC --> G[Ekstrakcji<br/>ustalenia ogólne]
-    SRC --> D[Ekstrakcji<br/>ustalenia szczegółowe]
-    G --> CRIT[Krytyk<br/>scala, oznacza conflicting]
-    D --> CRIT
-    CRIT --> REP[Raportu] --> e((koniec))
+    SRC[Źródeł] --> G[Ekstr. ogólne] & D[Ekstr. szczegółowe]
+    G & D --> CRIT[Krytyk: scala] --> REP[Raportu]
 ```
 
 </td><td>
 
 ```mermaid
 flowchart TB
-    s((start)) --> SRC[Źródeł] --> EXT[Ekstrakcji]
-    EXT --> CRIT[Krytyk]
-    CRIT -->|"Feedback i iteracja < max_critic_iterations"| EXT
-    CRIT -->|"brak uwag albo limit"| REP[Raportu]
-    REP --> e((koniec))
+    SRC[Źródeł] --> EXT[Ekstrakcji] --> CRIT[Krytyk]
+    CRIT -.->|Feedback, iter < max| EXT
+    CRIT -->|ok / limit| REP[Raportu]
 ```
 
 </td></tr>
@@ -160,14 +147,12 @@ flowchart TB
 Krytyk działa w dwóch etapach. Najpierw sprawdza kod, a dopiero potem model, bo bez zewnętrznej informacji zwrotnej LLM słabo poprawia własne odpowiedzi (Huang i in., 2024).
 
 ```mermaid
-flowchart LR
-    C[Constraint<br/>unverified] --> Q{"verify_quote()<br/>cytat jest w uchwale<br/>i zawiera wartość?"}
-    Q -->|nie| F1[Feedback: brak_cytatu]
-    Q -->|tak| L{"LLM: wyjątki,<br/>odesłania, konflikty,<br/>jednostki"}
-    L -->|ok| V([verified])
-    L -->|z odesłania| I([inferred])
-    L -->|rozbieżne źródła| X([conflicting])
-    L -->|uwaga| F2[Feedback: pominiety_wyjatek,<br/>konflikt, jednostka]
+flowchart TB
+    C[Constraint unverified] --> Q{verify_quote}
+    Q -->|cytatu brak| F1[Feedback]
+    Q -->|cytat OK| L{LLM: wyjątki,<br/>konflikty, jednostki}
+    L --> V([verified]) & I([inferred]) & X([conflicting])
+    L -->|uwaga| F2[Feedback]
 ```
 
 Próg dopasowania cytatu (`quote_match_min_ratio`, po normalizacji białych znaków) jest w `config.yaml`. Status `missing` oznacza, że plan nie ustala parametru. Taki parametr nigdy nie dostaje wartości z domysłu.
@@ -183,86 +168,54 @@ Pełna definicja jest w [`contract.py`](src/projekt_nlp/contract.py). Reguły pi
 - parametry liczbowe mają dokładnie jedną dozwoloną jednostkę (np. PBC zawsze w `%`),
 - do `Report` nie może trafić ograniczenie ze statusem `unverified`.
 
+Diagramy pokazują tylko kluczowe pola.
+
 ```mermaid
 classDiagram
-    direction LR
+    direction TB
     class Report {
-        PlanContext context
-        Constraint[] constraints
-        PumScenario[] scenarios
-        str[] open_issues
-        RunTrace trace
+        open_issues
+        disclaimer
     }
     class PlanContext {
-        str parcel_id
-        float parcel_area_m2
-        ActRef resolution
-        ActRef[] related_acts
-        ZoneShare[] zones
-        str[] gaps
+        parcel_id
+        zones, gaps
     }
     class Constraint {
-        Parameter parameter
-        str applies_to
-        float value
-        str value_text
-        Unit unit
-        Scope scope
-        str quote
-        str section
-        Status status
-        AgentName extracted_by
-    }
-    class Feedback {
-        Parameter parameter
-        str applies_to
-        IssueType issue_type
-        str evidence
-        AgentName target_agent
+        parameter, applies_to
+        value, unit
+        quote, section
+        status
     }
     class PumScenario {
-        ScenarioName name
-        float pum_m2
-        Parameter binding_constraint
-        str no_result_reason
+        name, pum_m2
+        binding_constraint
     }
     class RunTrace {
-        str run_id
-        Strategy strategy
-        str model
-        str prompt_version
-        StepTrace[] steps
+        strategy, model
+        prompt_version
     }
-    class StepTrace {
-        AgentName agent
-        int iteration
-        int input_tokens
-        int output_tokens
-        float cost_usd
+    class Feedback {
+        issue_type, evidence
+        target_agent
     }
     Report *-- PlanContext
-    Report *-- "0..*" Constraint
-    Report *-- "1..3" PumScenario
+    Report *-- Constraint
+    Report *-- PumScenario
     Report *-- RunTrace
-    RunTrace *-- "0..*" StepTrace
-    PlanContext *-- "0..*" ZoneShare
-    PlanContext *-- "0..*" ActRef
-    Feedback ..> Constraint : dotyczy
+    RunTrace *-- StepTrace
+    Feedback ..> Constraint
 ```
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    [*] --> unverified: Agent Ekstrakcji
-    unverified --> verified: cytat OK, brak uwag
-    unverified --> inferred: wynika z odesłania
-    unverified --> conflicting: rozbieżne wartości
+    direction TB
+    [*] --> unverified: ekstrakcja
+    [*] --> missing: brak w planie
     unverified --> unverified: Feedback (SL)
-    [*] --> missing: plan nie ustala
-    verified --> [*]
-    inferred --> [*]
-    conflicting --> [*]
-    missing --> [*]
+    unverified --> verified
+    unverified --> inferred
+    unverified --> conflicting
 ```
 
 ---
@@ -294,13 +247,11 @@ Jeśli potrzebny parametr ma status `missing` albo `conflicting`, kalkulator nie
 ## Tracing i ewaluacja
 
 ```mermaid
-flowchart LR
-    G[graf LangGraph] -->|auto-tracing| LS[(LangSmith<br/>agent mas-nlp)]
+flowchart TB
+    G[graf LangGraph] -->|auto| LS[(LangSmith)]
     G -->|RunTrace| J[(runs/*.jsonl)]
-    GOLD[(data/gold<br/>15–20 terenów)] --> M[metryki<br/>precyzja, recall, cytaty]
-    J --> M
-    M --> CSV[CSV + wykresy<br/>jakość vs koszt]
-    LS -->|błędne przebiegi| AQ[kolejka anotacji<br/>tryby awarii MAST]
+    J & GOLD[(data/gold)] --> M[metryki] --> CSV[CSV + wykresy]
+    LS -->|błędy| AQ[anotacja MAST]
 ```
 
 - **LangSmith:** podgląd i debugowanie każdego węzła, wywołania modelu i narzędzia. Przebiegi mają tagi `strategy`, `model` i `prompt_version`. Endpoint to EU, agent `mas-nlp`, środowisko `local`.
@@ -318,8 +269,9 @@ flowchart LR
 │   ├── contract.py          # kontrakt Pydantic (Constraint, Report, RunTrace, ...)
 │   ├── state.py             # RunState grafu LangGraph
 │   ├── config.py            # typowany odczyt config.yaml
-│   ├── smoke.py             # test end-to-end: graf B na przykładowym §
-│   ├── agents/              # (planowane) Źródeł, Ekstrakcji, Krytyk, Raportu
+│   ├── llm.py               # tworzenie modelu z config.yaml
+│   ├── tracing.py           # LangSmith: run_config (tagi, metadane), flush
+│   ├── agents/              # szkielety agentów + example.py (przewodnik po LangGraph)
 │   ├── graphs/              # (planowane) B, S, P, SL
 │   └── tools/               # (planowane) parser §, BM25, verify_quote, kalkulator
 ├── prompts/                 # (planowane) prompty wersjonowane prompt_version
@@ -348,7 +300,7 @@ Format: `#. Task — kto · godziny · zależy od`
 - [x] **1.** Repo, uv, `config.yaml` — M · 1 h · –
 - [x] **2.** Kontrakt Pydantic (`PlanContext`, `Constraint`, `Feedback`, `Report`, `RunTrace`) — M · 2 h · 1
 - [x] **3.** Klucz API Anthropic (Claude): konto w Console, limit wydatków, `.env`, test wywołania — M · 0,5 h · 1
-- [ ] **4.** LangSmith: tracing grafów LangGraph, projekt na strategię, tagi/metadane przebiegu — M · 0,5 h · 1
+- [x] **4.** LangSmith: tracing grafów LangGraph, projekt na strategię, tagi/metadane przebiegu — M · 0,5 h · 1
 - [ ] **5.** `RunTrace` do JSONL — M · 1 h · 2
 - [ ] **6.** Dobór 5–10 terenów — N · 1 h · –
 - [ ] **7.** Pobranie PDF-ów wybranych planów — M · 0,5 h · 6

@@ -209,6 +209,10 @@ class PlanContext(Model):
         default_factory=list, description="Amendments, supervisory decisions and court rulings"
     )
     zones: list[ZoneShare] = Field(default_factory=list)
+    invalid_provisions: list[str] = Field(
+        default_factory=list,
+        description="Provisions no longer in force (supervisory decision, ruling), e.g. '§ 18 ust. 4 pkt 5'",
+    )
     gaps: list[str] = Field(default_factory=list, description="Data the agent could not establish")
 
     @model_validator(mode="after")
@@ -241,7 +245,7 @@ class RunTrace(Model):
     strategy: Strategy
     model: str
     prompt_version: str
-    temperature: float
+    temperature: float | None = Field(description="None = provider default")
     parcel_id: str
     started_at: datetime
     steps: list[StepTrace] = Field(default_factory=list)
